@@ -128,7 +128,7 @@ test('Subsonic serves each user\'s custom directory without online sources', { t
             })
             req.on('error', reject)
         })
-        const file = '/music/js/local_music.js'
+        const file = '/music/js/local/local_music.js'
         const plain = await raw(file, { 'Accept-Encoding': 'gzip;q=0, *;q=1' })
         const compressed = await raw(file, { 'Accept-Encoding': 'gzip, deflate' })
         assert.equal(plain.status, 200)
@@ -236,6 +236,21 @@ test('Subsonic serves each user\'s custom directory without online sources', { t
         const albumCover = await request('getCoverArt', { id: song.albumId })
         assert.equal(albumCover.headers.get('content-type'), 'image/png')
         assert.deepEqual(Buffer.from(await albumCover.arrayBuffer()), coverImage)
+    })
+
+    await t.test('upstream custom-library entries preserve audio types and same-name artwork', async () => {
+        const playlist = (await json('getPlaylist', { id: 'custom-library' })).playlist
+        const track = playlist.entry.find(entry => entry.title === 'Fixture & Track')
+        assert.ok(track.id.startsWith('local_'))
+        assert.equal(track.suffix, 'wav')
+        assert.equal(track.contentType, 'audio/wav')
+        const stream = await request('stream', { id: track.id })
+        assert.equal(stream.headers.get('content-type'), 'audio/wav')
+        assert.deepEqual(Buffer.from(await stream.arrayBuffer()), audio)
+        const cover = await request('getCoverArt', { id: track.id })
+        assert.equal(cover.status, 200)
+        assert.equal(cover.headers.get('content-type'), 'image/png')
+        assert.deepEqual(Buffer.from(await cover.arrayBuffer()), coverImage)
     })
 
     await t.test('another user and disabled users cannot reuse IDs or local paths', async () => {
@@ -441,5 +456,25 @@ test('Subsonic serves each user\'s custom directory without online sources', { t
         } finally {
             for (const headers of sessions) await fetch(`http://127.0.0.1:${port}/api/user/logout`, { method: 'POST', headers })
         }
+    })
+
+    await t.test('the global custom-directory switch also protects the upstream local catalog', async () => {
+        const playlist = (await json('getPlaylist', { id: 'custom-library' })).playlist
+        const upstreamSongId = playlist.entry[0].id
+        const setEnabled = async enabled => fetch(`http://127.0.0.1:${port}/api/config`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-frontend-auth': 'test-admin-password' },
+            body: JSON.stringify({ 'user.enableCustomMusicDir': enabled }),
+        })
+        assert.equal((await setEnabled(false)).status, 200)
+        try {
+            const lists = (await json('getPlaylists')).playlists.playlist
+            assert.ok(!lists.some(list => ['custom-directory', 'custom-library'].includes(list.id)))
+            assert.equal((await json('getPlaylist', { id: 'custom-library' })).status, 'failed')
+            assert.equal((await json('getSong', { id: upstreamSongId })).status, 'failed')
+        } finally {
+            assert.equal((await setEnabled(true)).status, 200)
+        }
+        assert.equal((await json('getSong', { id: upstreamSongId })).status, 'ok')
     })
 })

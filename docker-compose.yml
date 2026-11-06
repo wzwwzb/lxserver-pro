@@ -8,6 +8,8 @@ services:
     ports:
       # HOST_IP=127.0.0.1 时仅允许宿主机访问，适用于宿主机反向代理。
       - "${HOST_IP:-0.0.0.0}:${HOST_PORT:-9527}:9527"
+      # Subsonic 独立监听端口：仅当 subsonic.standalone 启用时按需取消注释以暴露到主机
+      # - "4050:4050"
     volumes:
       # 配置、用户、歌单、快照和日志（data/logs）。
       - ./data:/server/data

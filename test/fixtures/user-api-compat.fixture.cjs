@@ -5,7 +5,7 @@ const { once } = require('node:events')
 const { test } = require('node:test')
 
 global.lx = { config: { 'proxy.all.enabled': false, 'system.allowUnsafeVM': false, 'debug.enabled': false } }
-const { loadUserApi } = require('../../server/server/userApi.js')
+const { loadUserApi } = require('../../server/server/sources/userApi.js')
 let sequence = 0
 async function load(script) {
     const result = await loadUserApi({

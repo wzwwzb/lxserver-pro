@@ -46,6 +46,11 @@ declare namespace LX {
      * 是否启用此用户自动下载歌曲功能（允许该用户将歌单内容自动同步下载至本地数据目录）
      */
     enableAutoDownload?: boolean
+
+    /**
+     * 是否禁用此用户（禁用后禁止Web登录及同步服务）
+     */
+    disabled?: boolean
   }
 
   interface UserConfig extends User {
@@ -168,6 +173,10 @@ declare namespace LX {
      * 是否启用 WebDAV 同步服务
      */
     'webdav.enable'?: boolean
+    'backup.webdav.types'?: Array<'music' | 'userFiles' | 'snapshots' | 'userData' | 'system'>
+    'backup.openlist.types'?: Array<'music' | 'userFiles' | 'snapshots' | 'userData' | 'system'>
+    'backup.webdav.mirrorDeletes'?: boolean
+    'backup.webdav.restoreOnStartup'?: boolean
 
     /**
      * WebDAV URL
@@ -311,9 +320,16 @@ declare namespace LX {
     'subsonic.path'?: string
 
     /**
-     * Subsonic 独立监听端口 (默认 0)
-     * 0 = 不启用独立端口, Subsonic 仍走主端口的 subsonic.path;
-     * >0 = 单独监听该端口, 仅暴露 Subsonic API 且只允许通过 Subsonic 鉴权(verifyAuth)的用户访问。
+     * 是否启用 Subsonic 独立监听端口 (默认 false)
+     * 关闭后 Subsonic 仅走主端口的 subsonic.path；subsonic.port 值会保留，重新开启无需重填。
+     * 旧配置缺失此键时按默认值(关闭)处理。
+     * 注意：关闭该开关后需重启服务，已在监听的端口才会停止。
+     */
+    'subsonic.standalone'?: boolean
+
+    /**
+     * Subsonic 独立监听端口 (默认 4050)
+     * 仅当 subsonic.standalone 开启且端口为有效值(>0)时才会单独监听该端口，仅暴露 Subsonic API 且只允许通过 Subsonic 鉴权(verifyAuth)的用户访问。
      */
     'subsonic.port'?: number
 
@@ -335,6 +351,8 @@ declare namespace LX {
     /**
      * 是否在 Subsonic 中公开在线排行榜(只读虚拟播放列表) (默认 false)
      */
+    'subsonic.localPlaylist'?: boolean
+    'subsonic.customPlaylist'?: boolean
     'subsonic.publicLeaderboards'?: boolean
 
     /**
@@ -437,21 +455,20 @@ declare namespace LX {
     'subsonic.cacheOnPlay'?: boolean
 
     /**
-     * 是否在 Subsonic 播放音乐时优先使用本地缓存/下载文件直接流式传输 (默认 true)
-     * 开启后,若服务器该用户目录下已存在此歌曲的缓存或下载文件,直接传输本地流,避免向源站请求在线直链
+     * 是否在 Subsonic 播放音乐时优先使用本地缓存/下载文件直接流式传输 (默认 false)
+     * 开启后,若服务器该用户目录下已存在此歌曲的缓存或下载文件,直接传输本地流,避免向源站请求在线直链;默认关闭以免服务器自担出向流量
      */
     'subsonic.playCacheFirst'?: boolean
+    /** 在「缓存优先」开启的前提下，是否优先使用 OpenList 备份：缓存未命中时若 OpenList 已有该文件，则把网盘/外网直链直接给客户端(省服务器出向流量)。默认 false */
+    'subsonic.playCacheFirstUseOpenlist'?: boolean
+    /** OpenList 命中后的交付方式：'direct'=给直链(302 跳转，客户端直连网盘/OpenList，省服务器流量)；'proxy'=服务端代理转发(兼容不支持跳转的客户端)。默认 'direct' */
+    'subsonic.openlistDelivery'?: 'direct' | 'proxy'
 
     /**
      * Subsonic 服务端转码总开关 (默认 false)。开启后,当音源无客户端请求音质(及更低音质)时,
      * 服务端拉取最高可用音质并经 ffmpeg 降码率后流式发给客户端,节省客户端流量(需服务端安装 ffmpeg)。
      */
     'subsonic.transcode.enabled'?: boolean
-
-    /**
-     * 仅当音源缺失对应低音质时才转码 (默认 true)。关闭则退回 302 直链原行为,永不转码。
-     */
-    'subsonic.transcode.onQualityMiss'?: boolean
 
     /**
      * 转码目标容器格式 (默认 'mp3'),可选 mp3 | opus | aac。
@@ -477,11 +494,6 @@ declare namespace LX {
      * 逐源音质优先级覆盖, 如 'subsonic.quality.sources.kw.priority': ['flac','320k']。存在时优先于全局 priority。
      */
     'subsonic.quality.sources'?: Record<string, string[]>
-
-    /**
-     * 客户端 maxBitrate 上界模式: 'hard' 只选 ≤ 上限的最高优先级音质; 'soft' 上限内都取不到时再突破上限选更高优先级。
-     */
-    'subsonic.quality.clientCapMode'?: 'hard' | 'soft'
 
     /**
      * 跨平台优选顺序(逗号分隔), 默认 'kw,tx,wy,mg,kg'。客户端所选源始终优先, 其余按此顺序优选。
@@ -518,5 +530,33 @@ declare namespace LX {
      * 是否允许运行 VM 模式自定义源脚本
      */
     'system.allowUnsafeVM'?: boolean
+
+    // ===== OpenList 备份/同步 =====
+    /** 是否启用 OpenList 备份/同步 */
+    'openlist.enable'?: boolean
+    /** OpenList 地址(如 http://127.0.0.1:5244) */
+    'openlist.endpoint'?: string
+    /** OpenList 管理员账号(用于 testConnection) */
+    'openlist.username'?: string
+    /** OpenList 密码 */
+    'openlist.password'?: string
+    /** OpenList 用户令牌(与账号密码二选一) */
+    'openlist.token'?: string
+    /** OpenList 中 lx-music 备份根目录 */
+    'openlist.root'?: string
+    /** 上传 OpenList 后是否保留本地文件 */
+    'openlist.keepLocalAfterUpload'?: boolean
+    /** 远端可用性校验周期(分钟) */
+    'openlist.verifyInterval'?: number
+    /** 双向同步周期(分钟) */
+    'openlist.syncInterval'?: number
+    /** 各用户备份目录配置(JSON 数组) */
+    'openlist.userBackups'?: string
+    /** 是否同步非音频文件(图片/封面等) */
+    'openlist.includeNonAudio'?: boolean
+    /** OpenList 外网可访问地址(默认同 openlist.endpoint)。用于把网盘/代理直链回传给客户端；填写时结尾可带或不带斜杠，后台规范化 */
+    'openlist.externalUrl'?: string
+    /** 是否把系统配置(config.js)同步备份到 OpenList（全局开关，开启后每次同步会上传 config.js 到 <root>/_system/config.js） */
+    'openlist.backupSystemConfig'?: boolean
   }
 }

@@ -14,3 +14,5 @@ server
 lx-music-desktop-master
 dist-electron
 build
+# 构建容器时使用镜像内的 Chromaprint，避免带入宿主机平台的二进制文件。
+public/music/bin

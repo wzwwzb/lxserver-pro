@@ -23,6 +23,21 @@
         if (window.CONFIG && window.CONFIG.serverName) {
             document.title = window.CONFIG.serverName + ' - 管理控制台';
         }
+        (function () {
+            function syncLinks() {
+                var p = (window.CONFIG && window.CONFIG['player.path']) ?? '/';
+                var target = String(p).trim() === '' ? '/' : String(p).trim();
+                var loginLink = document.getElementById('login-player-link');
+                if (loginLink) loginLink.href = target;
+                var navLink = document.getElementById('nav-player-link');
+                if (navLink) navLink.href = target;
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', syncLinks);
+            } else {
+                syncLinks();
+            }
+        })();
     </script>
     <!-- PostHog Analytics -->
     <script>
@@ -118,7 +133,7 @@
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span>服务状态正常</span>
                 </span>
-                <a href="/music/" class="text-indigo-400 hover:text-indigo-300 transition-colors flex items-center gap-1 no-underline font-medium">
+                <a href="/music/" id="login-player-link" class="text-indigo-400 hover:text-indigo-300 transition-colors flex items-center gap-1 no-underline font-medium">
                     <span>进入音乐播放器</span>
                     <i class="fas fa-arrow-right text-[10px]"></i>
                 </a>
@@ -176,6 +191,23 @@
                 </a>
 
                 <!-- 新增：WebDAV同步菜单 -->
+                <!-- Subsonic 配置菜单 -->
+                <a href="#" class="nav-item" data-view="subsonic">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M9 18V5l12-2v13"></path>
+                        <circle cx="6" cy="18" r="3"></circle>
+                        <circle cx="18" cy="16" r="3"></circle>
+                    </svg>
+                    <span>Subsonic 配置</span>
+                </a>
+
+                <a href="#" class="nav-item" data-view="openlist">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+                    </svg>
+                    <span>OpenList 同步</span>
+                </a>
+
                 <a href="#" class="nav-item" data-view="webdav">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path
@@ -565,7 +597,7 @@
                                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                                 </svg>
                                 <input type="text" id="user-search-input" placeholder="输入用户名搜索..."
-                                    oninput="app.filterUsers()">
+                                    oninput="app.filterUsers()" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
                             </div>
                         </div>
                         <div class="header-side-actions">
@@ -680,7 +712,7 @@
 
                 <!-- 系统配置视图 -->
                 <div id="view-config" class="view">
-                    <form id="config-form" class="config-panels-layout">
+                    <form id="config-form" class="config-panels-layout" autocomplete="off">
 
                         <!-- 基本配置卡片 -->
                         <div class="config-card glass">
@@ -869,7 +901,7 @@
                                 <div class="config-field">
                                     <label class="config-label">管理员密码</label>
                                     <input type="password" name="admin.password" class="form-input config-input"
-                                        placeholder="用于登录控制台和播放器管理员" />
+                                        placeholder="用于登录控制台和播放器管理员" autocomplete="new-password" />
                                 </div>
                                 <div class="config-divider"></div>
                                 <div class="config-toggle-row">
@@ -885,7 +917,7 @@
                                 <div class="config-field">
                                     <label class="config-label">Web 播放器访问密码</label>
                                     <input type="password" name="player.password" class="form-input config-input"
-                                        placeholder="播放器专属密码" />
+                                        placeholder="播放器专属密码" autocomplete="new-password" />
                                 </div>
                             </div>
                         </div>
@@ -942,6 +974,80 @@
                             </div>
                         </div>
 
+                        <div id="config-card-cloudbackup" class="config-card glass backup-policy-card">
+                            <div class="config-card-header">
+                                <div class="config-card-icon"
+                                    style="background: linear-gradient(135deg, #0284c7, #2563eb);">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+                                        <polyline points="16 16 12 12 8 16" />
+                                        <line x1="12" y1="12" x2="12" y2="21" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h3 class="config-card-title">云端备份范围</h3>
+                                    <p class="config-card-desc">按数据类型选择目的地。备份与恢复使用这里已保存的范围。</p>
+                                </div>
+                            </div>
+                            <div class="config-card-body">
+                                <div id="backup-policy-matrix" aria-live="polite">
+                                    <div class="backup-matrix-placeholder">
+                                        <span class="config-hint">正在加载备份范围…</span>
+                                    </div>
+                                </div>
+                                <div class="backup-policy-banner">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="backup-banner-icon">
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                    </svg>
+                                    <span>歌曲只来自 <code>data/music</code>。cache、runtime、日志、临时文件及本地备份包始终排除。关闭类型不会删除已有云端文件。</span>
+                                </div>
+                                <div class="backup-options-group">
+                                    <div class="config-toggle-row">
+                                        <div class="config-toggle-info">
+                                            <span class="config-toggle-label">WebDAV 增量备份同时删除云端对应文件</span>
+                                            <span class="config-toggle-desc">默认关闭：本地删除后仍保留云端副本。开启后属于镜像同步；ZIP 历史备份不受影响。</span>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" name="backup.webdav.mirrorDeletes" />
+                                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                        </label>
+                                    </div>
+                                    <div class="config-divider"></div>
+                                    <div class="config-toggle-row">
+                                        <div class="config-toggle-info">
+                                            <span class="config-toggle-label">启动时从 WebDAV 恢复所选类型</span>
+                                            <span class="config-toggle-desc">默认关闭。恢复会覆盖所选类型中的同名本地文件；不会删除本地独有文件，也不会反向上传。</span>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" name="backup.webdav.restoreOnStartup" />
+                                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="backup-policy-actions">
+                                    <button type="button" class="btn-primary" onclick="app.saveBackupPolicy()">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                            <polyline points="7 3 7 8 15 8"></polyline>
+                                        </svg>
+                                        保存备份范围
+                                    </button>
+                                    <button type="button" class="btn-secondary" onclick="app.switchView('openlist')">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                            <polyline points="15 3 21 3 21 9"></polyline>
+                                            <line x1="10" y1="14" x2="21" y2="3"></line>
+                                        </svg>
+                                        OpenList 连接与记录
+                                    </button>
+                                </div>
+                                <p id="backup-policy-status" class="config-hint" role="status"></p>
+                            </div>
+                        </div>
+
                         <!-- WebDAV 配置卡片 -->
                         <div id="config-card-webdav" class="config-card glass">
                             <div class="config-card-header">
@@ -988,7 +1094,7 @@
                                         <div class="config-field">
                                             <label class="config-label">密码</label>
                                             <input type="password" name="webdav.password"
-                                                class="form-input config-input" />
+                                                class="form-input config-input" autocomplete="new-password" />
                                         </div>
                                     </div>
                                     <div class="config-field-row">
@@ -1017,31 +1123,7 @@
                                             value="24" min="1" />
                                         <small class="config-hint">用于定时自动创建 ZIP 全量备份包并上传至云端</small>
                                     </div>
-                                    <div class="config-divider"></div>
-                                    <div class="config-toggle-row">
-                                        <div class="config-toggle-info">
-                                            <span class="config-toggle-label">排除缓存目录同步</span>
-                                            <span class="config-toggle-desc">开启后 data/&lt;用户&gt;/cache
-                                                目录将不参与增量同步及全量备份（已同步至云端的文件不会被删除）</span>
-                                        </div>
-                                        <label class="toggle-switch">
-                                            <input type="checkbox" name="webdav.excludeCache" />
-                                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                                        </label>
-                                    </div>
-                                    <div class="config-divider"></div>
-                                    <div class="config-toggle-row">
-                                        <div class="config-toggle-info">
-                                            <span class="config-toggle-label">排除下载目录同步</span>
-                                            <span class="config-toggle-desc">开启后 data/&lt;用户&gt;/music
-                                                目录将不参与增量同步及全量备份（已同步至云端的文件不会被删除）</span>
-                                        </div>
-                                        <label class="toggle-switch">
-                                            <input type="checkbox" name="webdav.excludeMusic" />
-                                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                                        </label>
-                                    </div>
-                                    <div class="config-divider"></div>
+                                    <p class="config-hint">备份内容统一在上方「云端备份范围」中设置；增量文件与 ZIP 使用相同范围。</p>
                                     <div
                                         style="display: flex; justify-content: space-between; align-items: center; padding: 0.4rem 0 0.1rem;">
                                         <span style="font-size: 0.8rem; color: var(--text-secondary);">💡
@@ -1366,6 +1448,61 @@
                             </div>
                         </div>
 
+                        <style>
+.help-icon{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:.35rem;border-radius:50%;cursor:pointer;user-select:none;background:var(--accent,#3b82f6);color:#fff;font-size:10px;font-weight:700;line-height:1;vertical-align:middle;border:none;padding:0;font-family:inherit;}
+.help-icon:hover{opacity:.85;}
+.help-pop{position:absolute;z-index:9999;max-width:320px;width:max-content;background:#20242e;color:#e5e7eb;border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:.55rem .7rem;font-size:.8rem;line-height:1.55;box-shadow:0 8px 24px rgba(0,0,0,.4);white-space:normal;}
+.config-toggle-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.5rem;}
+.config-toggle-grid .config-toggle-row{margin-top:0 !important;}
+@media (max-width:760px){.config-toggle-grid{grid-template-columns:1fr;}}
+.config-section-title{font-weight:600;margin:20px 0 12px;padding-left:10px;border-left:3px solid var(--accent-primary,#3b82f6);color:var(--text-primary);font-size:.95rem;line-height:1.4;}
+.config-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem 1.5rem;align-items:center;}
+.config-grid-2>.config-toggle-row{margin:0 !important;}
+.config-grid-2>.config-field{margin:0;}
+@media (max-width:760px){.config-grid-2{grid-template-columns:1fr;}}
+.config-subpanel{margin-top:12px;padding:14px 16px;background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.14);border-radius:10px;}
+.config-subpanel>.config-field{margin-top:14px;}
+.config-subpanel>.config-field:first-child{margin-top:0;}
+</style>
+                        <!-- 保存操作栏 -->
+                        <div class="config-actions-bar glass">
+                            <div class="config-actions-hint">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    style="width:16px;height:16px;flex-shrink:0;color:var(--accent-primary)">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <line x1="12" y1="16" x2="12" y2="12" />
+                                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                                </svg>
+                                <span>配置修改后需要保存方可生效，部分配置需重启服务器</span>
+                            </div>
+                            <div class="config-actions-btns">
+                                <button type="button" id="reload-config-btn" class="btn-secondary"
+                                    style="white-space: nowrap; flex-shrink: 0;">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                        style="width:15px;height:15px;">
+                                        <polyline points="23 4 23 10 17 10" />
+                                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                                    </svg>
+                                    重新加载
+                                </button>
+                                <button type="submit" class="btn-primary" style="white-space: nowrap; flex-shrink: 0;">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                        style="width:15px;height:15px;">
+                                        <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                                        <polyline points="17 21 17 13 7 13 7 21" />
+                                        <polyline points="7 3 7 8 15 8" />
+                                    </svg>
+                                    保存配置
+                                </button>
+                            </div>
+                        </div>
+
+                    </form>
+                </div>
+
+                                <!-- Subsonic 配置独立视图 -->
+                <div id="view-subsonic" class="view">
+                    <form id="subsonic-form" class="config-form">
                         <!-- Subsonic 协议配置卡片 -->
                         <div class="config-card glass">
                             <div class="config-card-header">
@@ -1378,26 +1515,24 @@
                                     </svg>
                                 </div>
                                 <div>
-                                    <h3 class="config-card-title">Subsonic 协议配置</h3>
-                                    <p class="config-card-desc">启用后支持第三方 Subsonic 客户端（如 PlaySub, Symfonium）</p>
+                                    <h3 class="config-card-title">Subsonic 协议配置 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="启用后支持第三方 Subsonic 客户端（如 PlaySub, Symfonium）">?</button></h3>
                                 </div>
                             </div>
                             <div class="config-card-body">
+                                <div class="config-section-title">基础服务</div>
+                                <div class="config-grid-2">
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">启用 Subsonic 服务</span>
-                                        <span class="config-toggle-desc">允许 Subsonic 客户端连接并同步歌单</span>
+                                        <span class="config-toggle-label">启用 Subsonic 服务 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="允许 Subsonic 客户端连接并同步歌单">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.enable" />
                                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                                     </label>
                                 </div>
-                                <div class="config-toggle-row" style="margin-top: 12px;">
+                                <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">Subsonic 调试日志模式</span>
-                                        <span class="config-toggle-desc">开启后将在服务器控制台中实时打印所有客户端发起的 Subsonic
-                                            请求与缺失接口提示</span>
+                                        <span class="config-toggle-label">Subsonic 调试日志模式 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="开启后将在服务器控制台中实时打印所有客户端发起的 Subsonic 请求与缺失接口提示">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.enableDebug" />
@@ -1408,46 +1543,63 @@
                                     <label class="config-label">Subsonic 访问路径</label>
                                     <input type="text" name="subsonic.path" class="form-input config-input"
                                         placeholder="/rest" />
-                                    <small class="config-hint">Subsonic API 默认路径为 /rest。修改后需在客户端同步更新 URL</small>
+                                    <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="Subsonic API 默认路径为 /rest。修改后需在客户端同步更新 URL">?</button>
                                 </div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">启用 Subsonic 独立监听端口</span>
-                                        <span class="config-toggle-desc">与主端口同时生效。主端口用于网页端与管理后台，此端口仅暴露纯净 Subsonic
-                                            API（严格鉴权且非 API 请求返回空 404），适合反代、公网穿透或防火墙单独放行</span>
+                                        <span class="config-toggle-label" id="lbl-subsonic-standalone">启用 Subsonic 独立监听端口 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="与主端口同时生效。主端口用于网页端与管理后台，此端口仅暴露纯净 Subsonic API（严格鉴权且非 API 请求返回空 404），适合反代、公网穿透或防火墙单独放行。注意：关闭后需重启服务，已在监听的端口才会停止。">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
-                                        <input type="checkbox" id="subsonic-standalone-toggle" />
+                                        <input type="checkbox" id="subsonic-standalone-toggle" aria-labelledby="lbl-subsonic-standalone" />
                                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                                     </label>
                                 </div>
-                                <div class="config-divider"></div>
                                 <div id="subsonic-standalone-fields" class="hidden">
                                     <div class="config-field">
                                         <label class="config-label">Subsonic 独立监听端口</label>
                                         <input type="number" name="subsonic.port" class="form-input config-input"
-                                            min="0" max="65535" placeholder="0-65535" />
-                                        <small class="config-hint">开启后两端口均可访问 Subsonic；此独立端口对爬虫与探测完全静默，关闭请设为 0
-                                            或关闭上方开关</small>
+                                            min="1" max="65535" placeholder="4050" />
+                                        <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="开启后两端口均可访问 Subsonic；此独立端口对爬虫与探测完全静默。关闭只需关闭上方开关，端口值会保留，重新开启无需重填">?</button>
                                         <small id="subsonic-port-error" class="config-hint"
                                             style="color: #ef4444; display: none; margin-top: 6px; font-weight: 500;">
                                             ⚠️ 端口配置未成功（端口已被占用），请更换端口后保存并重启服务器。
                                         </small>
                                     </div>
                                 </div>
-                                <div class="config-divider"></div>
+                                </div>
+                                <div class="config-section-title">本地歌曲歌单</div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">启用 Subsonic 公开排行榜歌单</span>
-                                        <span class="config-toggle-desc">将在线排行榜（如飙升榜、热歌榜、新歌榜等）映射为 Subsonic 只读虚拟歌单</span>
+                                        <span class="config-toggle-label">返回本地歌曲歌单 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="在歌单列表首位返回“本地歌曲(用户名)”只读歌单，汇总该账号当前存储目录中的歌曲。自定义目录歌曲由下方开关单独控制。客户端自行排序时以客户端设置为准。">?</button></span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" name="subsonic.localPlaylist" />
+                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                    </label>
+                                </div>
+                                <div id="subsonic-custom-playlist-options" class="config-subpanel" style="display: none;">
+                                    <div class="config-toggle-row">
+                                        <div class="config-toggle-info">
+                                            <span class="config-toggle-label">返回自定义目录歌曲 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="单独返回“自定义目录(用户名)”只读歌单，放在本地歌曲歌单之后。仅收录该账号已启用的自定义音乐目录。关闭后不返回此歌单。">?</button></span>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" name="subsonic.customPlaylist" />
+                                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="config-section-title">排行榜与共享歌单</div>
+                                <div class="config-toggle-row">
+                                    <div class="config-toggle-info">
+                                        <span class="config-toggle-label">启用 Subsonic 公开排行榜歌单 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="将在线排行榜（如飙升榜、热歌榜、新歌榜等）映射为 Subsonic 只读虚拟歌单">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.publicLeaderboards" />
                                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                                     </label>
                                 </div>
-                                <div id="subsonic-leaderboard-options"
-                                    style="display: none; margin-left: 12px; padding-left: 12px; border-left: 2px solid var(--accent-primary, #3b82f6); margin-top: 10px;">
+                                <div id="subsonic-leaderboard-options" class="config-subpanel"
+                                    style="display: none;">
                                     <div class="config-field">
                                         <label class="config-label">排行榜音源平台（单选）</label>
                                         <input type="hidden" name="subsonic.leaderboardSource" value="tx" />
@@ -1494,7 +1646,7 @@
                                             的公开歌单（只读）。在音流等客户端中，请在歌单页选择<strong>「全部歌单」/「公开歌单」</strong>分类即可查看并播放。
                                         </small>
                                     </div>
-                                    <div class="config-field" style="margin-top: 16px;">
+                                    <div class="config-field">
                                         <label class="config-label">共享歌单内容（三态）</label>
                                         <input type="hidden" name="subsonic.sharedListMode" value="leaderboard" />
                                         <div class="tag-select-group" id="tag-group-shared-mode">
@@ -1507,7 +1659,7 @@
                                             选择「排行榜」仅暴露榜单；「歌单」仅暴露平台热门/最新歌单；「都要」同时暴露两者。
                                         </small>
                                     </div>
-                                    <div class="config-field" style="margin-top: 16px;">
+                                    <div class="config-field">
                                         <label class="config-label">共享歌单排序</label>
                                         <input type="hidden" name="subsonic.sharedListSort" value="hot" />
                                         <div class="tag-select-group" id="tag-group-shared-sort">
@@ -1516,11 +1668,11 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div class="config-divider"></div>
+                                <div class="config-section-title">在线搜索与歌词</div>
+                                <div class="config-grid-2">
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">开启全网在线搜索</span>
-                                        <span class="config-toggle-desc">允许 Subsonic 客户端在搜索歌曲时检索全网音乐 API</span>
+                                        <span class="config-toggle-label">开启全网在线搜索 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="允许 Subsonic 客户端在搜索歌曲时检索全网音乐 API">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.onlineSearch" />
@@ -1535,8 +1687,18 @@
                                         <option value="local_only">仅搜索本地歌单</option>
                                     </select>
                                 </div>
+                                <div class="config-toggle-row">
+                                    <div class="config-toggle-info">
+                                        <span class="config-toggle-label">开启歌词翻译支持 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="允许在 Subsonic 歌词响应中包含翻译文本（原文在上，翻译在下）">?</button></span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" name="subsonic.lyricTranslation" />
+                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                    </label>
+                                </div>
+                                </div>
                                 <div class="config-field">
-                                    <label class="config-label">默认在线搜索平台（多选）</label>
+                                    <label class="config-label">默认在线搜索平台（多选） <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="点击标签快速启用/停用对应平台搜索">?</button></label>
                                     <input type="hidden" name="subsonic.onlineSearchSources" value="wy,tx,kw,kg,mg" />
                                     <div class="tag-select-group" id="tag-group-search-sources">
                                         <span class="tag-select-item active" data-value="wy">
@@ -1570,23 +1732,12 @@
                                             咪咕音乐 (mg)
                                         </span>
                                     </div>
-                                    <small class="config-hint">点击标签快速启用/停用对应平台搜索</small>
                                 </div>
+                                <div class="config-section-title">播放与缓存</div>
+                                <div class="config-toggle-grid">
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">开启歌词翻译支持</span>
-                                        <span class="config-toggle-desc">允许在 Subsonic 歌词响应中包含翻译文本（原文在上，翻译在下）</span>
-                                    </div>
-                                    <label class="toggle-switch">
-                                        <input type="checkbox" name="subsonic.lyricTranslation" />
-                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                                    </label>
-                                </div>
-                                <div class="config-toggle-row">
-                                    <div class="config-toggle-info">
-                                        <span class="config-toggle-label">播放时触发服务器缓存</span>
-                                        <span class="config-toggle-desc">通过 Subsonic
-                                            播放的曲目在后台自动落盘到该用户缓存目录，已缓存自动跳过（注意可能产生较大流量）</span>
+                                        <span class="config-toggle-label">播放时触发服务器缓存 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="通过 Subsonic 播放的曲目在后台自动落盘到该用户缓存目录，已缓存自动跳过（注意可能产生较大流量）">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.cacheOnPlay" />
@@ -1595,16 +1746,30 @@
                                 </div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">服务器存在缓存优先播放</span>
-                                        <span class="config-toggle-desc">通过 Subsonic
-                                            播放曲目时，若服务器已存在该歌曲缓存或下载文件，直接通过本地传输，避免请求源站</span>
+                                        <span class="config-toggle-label">服务器存在缓存优先播放 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="通过 Subsonic 播放曲目时，若服务器已存在该歌曲缓存或下载文件，直接通过本地传输，避免请求源站">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
-                                        <input type="checkbox" name="subsonic.playCacheFirst" checked />
+                                        <input type="checkbox" name="subsonic.playCacheFirst" />
                                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                                     </label>
                                 </div>
-                                <div class="config-divider"></div>
+                                <div class="config-toggle-row">
+                                    <div class="config-toggle-info">
+                                        <span class="config-toggle-label">缓存优先时优先使用 OpenList <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="开启「服务器存在缓存优先播放」后，若本地缓存未命中但 OpenList 已有该文件，直接把网盘/外网直链给客户端，省服务器出向流量">?</button></span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" name="subsonic.playCacheFirstUseOpenlist" />
+                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                    </label>
+                                </div>
+                                <div class="config-field">
+                                    <label class="config-label">OpenList 命中后交付方式</label>
+                                    <select name="subsonic.openlistDelivery" class="form-input config-input">
+                                        <option value="direct">给直链（302 跳转，客户端直连网盘/OpenList，省服务器流量）</option>
+                                        <option value="proxy">服务端代理转发（兼容不支持跳转的客户端）</option>
+                                    </select>
+                                </div>
+                                </div>
                                 <div class="config-hint"
                                     style="background: rgba(244, 63, 94, 0.06); padding: 8px 12px; border-radius: 6px; color: var(--text-secondary); line-height: 1.5;">
                                     💡 <strong>Subsonic 客户端搜索：</strong>直接输入歌曲名时使用上方“默认在线搜索模式”。也可在搜索框中使用以下前缀：<br />
@@ -1614,23 +1779,9 @@
                                     <code>wy:歌名</code>、<code>tx:歌名</code>、<code>kw:歌名</code>、<code>kg:歌名</code>、<code>mg:歌名</code>：指定网易、QQ、酷我、酷狗或咪咕<br />
                                     客户端支持音乐目录时，也可选择“全部在线平台”或单个平台目录后再搜索。同时间戳歌词顺序为<strong>原文在上，翻译在下</strong>。
                                 </div>
-                                <div class="config-divider"></div>
-                                <div class="config-field">
-                                    <label class="config-label">歌手信息源优先级</label>
-                                    <select name="singer.sourcePriority" class="form-input config-input">
-                                        <option value="tx,wy">TX 优先</option>
-                                        <option value="wy,tx">WY 优先</option>
-                                        <option value="tx">仅 TX</option>
-                                        <option value="wy">仅 WY</option>
-                                    </select>
-                                    <small class="config-hint">设置歌手详情、头像及简介的获取来源优先级</small>
-                                </div>
-
                                 <!-- 不喜欢 / 评分联动 -->
-                                <div class="config-divider"></div>
-                                <div style="font-weight:600;margin:14px 0 10px;color:var(--text-primary);">不喜欢 / 评分联动
-                                    (Subsonic)</div>
-
+                                <div class="config-section-title">不喜欢 / 评分联动 (Subsonic)</div>
+                                <div class="config-grid-2">
                                 <div class="config-field">
                                     <label class="config-label">评分联动 dislike 阈值</label>
                                     <select name="subsonic.dislikeRating" class="form-input config-input">
@@ -1641,37 +1792,7 @@
                                         <option value="4">4（≤4 星视为不喜欢）</option>
                                         <option value="5">5（所有已评分歌曲视为不喜欢）</option>
                                     </select>
-                                    <small class="config-hint">Subsonic 客户端打低星时写回原生 dislike 规则的阈值；0 关闭整条联动</small>
-                                </div>
-                                <div class="config-toggle-row">
-                                    <div class="config-toggle-info">
-                                        <span class="config-toggle-label">在列表中隐藏 dislike 歌曲</span>
-                                        <span class="config-toggle-desc">命中不喜欢规则的歌曲从专辑/歌单/搜索等列表中剔除；关闭则仅以评分体现</span>
-                                    </div>
-                                    <label class="toggle-switch">
-                                        <input type="checkbox" name="subsonic.hideDisliked" />
-                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                                    </label>
-                                </div>
-                                <div class="config-toggle-row">
-                                    <div class="config-toggle-info">
-                                        <span class="config-toggle-label">dislike 跨平台同名命中</span>
-                                        <span class="config-toggle-desc">开启后同名不同歌手/专辑也会被一并屏蔽（有误伤风险）</span>
-                                    </div>
-                                    <label class="toggle-switch">
-                                        <input type="checkbox" name="subsonic.dislikeCrossSource" />
-                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                                    </label>
-                                </div>
-                                <div class="config-toggle-row">
-                                    <div class="config-toggle-info">
-                                        <span class="config-toggle-label">推荐类接口排除 dislike</span>
-                                        <span class="config-toggle-desc">每日推荐/随机/相似歌曲中排除 dislike 命中歌曲（与隐藏列表独立）</span>
-                                    </div>
-                                    <label class="toggle-switch">
-                                        <input type="checkbox" name="subsonic.dislikeNoRecommend" />
-                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
-                                    </label>
+                                    <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="Subsonic 客户端打低星时写回原生 dislike 规则的阈值；0 关闭整条联动">?</button>
                                 </div>
                                 <div class="config-field">
                                     <label class="config-label">多歌手匹配模式（合唱 / 专辑共用）</label>
@@ -1680,12 +1801,38 @@
                                         <option value="all">all（全部歌手命中才屏蔽）</option>
                                         <option value="primary">primary（仅看第一位歌手）</option>
                                     </select>
-                                    <small class="config-hint">歌曲与专辑维度多歌手时，dislike 规则命中的判定方式（合唱歌曲与专辑歌手集合统一按此处理）</small>
+                                    <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="歌曲与专辑维度多歌手时，dislike 规则命中的判定方式（合唱歌曲与专辑歌手集合统一按此处理）">?</button>
                                 </div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">歌名去版本后缀归一化</span>
-                                        <span class="config-toggle-desc">「晴天 (Live)」也能命中「晴天」规则（代价：少数仅差后缀的不同歌曲会误并）</span>
+                                        <span class="config-toggle-label">在列表中隐藏 dislike 歌曲 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="命中不喜欢规则的歌曲从专辑/歌单/搜索等列表中剔除；关闭则仅以评分体现">?</button></span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" name="subsonic.hideDisliked" />
+                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                    </label>
+                                </div>
+                                <div class="config-toggle-row">
+                                    <div class="config-toggle-info">
+                                        <span class="config-toggle-label">dislike 跨平台同名命中 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="开启后同名不同歌手/专辑也会被一并屏蔽（有误伤风险）">?</button></span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" name="subsonic.dislikeCrossSource" />
+                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                    </label>
+                                </div>
+                                <div class="config-toggle-row">
+                                    <div class="config-toggle-info">
+                                        <span class="config-toggle-label">推荐类接口排除 dislike <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="每日推荐/随机/相似歌曲中排除 dislike 命中歌曲（与隐藏列表独立）">?</button></span>
+                                    </div>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" name="subsonic.dislikeNoRecommend" />
+                                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                    </label>
+                                </div>
+                                <div class="config-toggle-row">
+                                    <div class="config-toggle-info">
+                                        <span class="config-toggle-label">歌名去版本后缀归一化 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="「晴天 (Live)」也能命中「晴天」规则（代价：少数仅差后缀的不同歌曲会误并）">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.dislikeNormalizeName" />
@@ -1694,8 +1841,7 @@
                                 </div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">要求歌手同时匹配</span>
-                                        <span class="config-toggle-desc">歌曲/专辑级别都要求歌手匹配，避免不同歌手同名歌曲被一起屏蔽</span>
+                                        <span class="config-toggle-label">要求歌手同时匹配 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="歌曲/专辑级别都要求歌手匹配，避免不同歌手同名歌曲被一起屏蔽">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.dislikeRequireSinger" />
@@ -1704,9 +1850,7 @@
                                 </div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">评星 → 不喜欢 自动联动</span>
-                                        <span class="config-toggle-desc">Subsonic 客户端打低星时写回原生 dislike
-                                            规则；关闭则评分仅记录、不触碰不喜欢</span>
+                                        <span class="config-toggle-label">评星 → 不喜欢 自动联动 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="Subsonic 客户端打低星时写回原生 dislike 规则；关闭则评分仅记录、不触碰不喜欢">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.linkRatingToDislike" />
@@ -1715,23 +1859,19 @@
                                 </div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">不喜欢 → 评星 自动联动</span>
-                                        <span class="config-toggle-desc">网页端/Subsonic
-                                            点「不喜欢」回写客户端评分（低星）；关闭则不喜欢仅写入规则、不回写评星</span>
+                                        <span class="config-toggle-label">不喜欢 → 评星 自动联动 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="网页端/Subsonic 点「不喜欢」回写客户端评分（低星）；关闭则不喜欢仅写入规则、不回写评星">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.linkDislikeToRating" />
                                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                                     </label>
                                 </div>
-                                <div class="config-divider"></div>
-                                <div style="font-weight:600;margin:14px 0 10px;color:var(--text-primary);">音质 / 源优选
-                                    (Subsonic)</div>
-
+                                </div>
+                                <div class="config-section-title">音质 / 源优选 (Subsonic)</div>
+                                <div class="config-grid-2">
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">音质优选总开关</span>
-                                        <span class="config-toggle-desc">按优先级主动选最优可用音质；关闭则 stream 仅单次解析</span>
+                                        <span class="config-toggle-label">音质优选总开关 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="按优先级主动选最优可用音质；关闭则 stream 仅单次解析">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.quality.enabled" />
@@ -1739,29 +1879,33 @@
                                     </label>
                                 </div>
                                 <div class="config-field">
+                                    <label class="config-label">歌手信息源优先级</label>
+                                    <select name="singer.sourcePriority" class="form-input config-input">
+                                        <option value="tx,wy">TX 优先</option>
+                                        <option value="wy,tx">WY 优先</option>
+                                        <option value="tx">仅 TX</option>
+                                        <option value="wy">仅 WY</option>
+                                    </select>
+                                    <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="设置歌手详情、头像及简介的获取来源优先级">?</button>
+                                </div>
+                                </div>
+                                <div class="config-field">
                                     <label class="config-label">音质优先级（高→低）</label>
                                     <input type="hidden" name="subsonic.quality.priority" value="flac,320k,128k" />
                                     <div class="tag-sortable-group" id="tag-group-quality-priority"></div>
-                                    <small class="config-hint">拖拽可调整优先顺序；点击 ✕ 可停用/置底变灰（再次点击即可重新启用）</small>
+                                    <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="拖拽可调整优先顺序；点击 ✕ 可停用/置底变灰（再次点击即可重新启用）">?</button>
                                 </div>
-                                <div class="config-field">
-                                    <label class="config-label">客户端 maxBitrate 上界模式</label>
-                                    <select name="subsonic.quality.clientCapMode" class="form-input config-input">
-                                        <option value="soft">soft（上限内取不到再突破上限选更高优先级）</option>
-                                        <option value="hard">hard（仅选 ≤ 上限的最高优先级）</option>
-                                    </select>
-                                    <small class="config-hint">客户端声明最大码率时的取舍策略</small>
-                                </div>
+
                                 <div class="config-field">
                                     <label class="config-label">跨平台源优选顺序</label>
                                     <input type="hidden" name="subsonic.source.priority" value="kw,tx,wy,mg,kg" />
                                     <div class="tag-sortable-group" id="tag-group-source-priority"></div>
-                                    <small class="config-hint">拖拽可调整优先顺序；点击 ✕ 可停用/置底变灰（客户端所选源始终最优先）</small>
+                                    <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="拖拽可调整优先顺序；点击 ✕ 可停用/置底变灰（客户端所选源始终最优先）">?</button>
                                 </div>
+                                <div class="config-toggle-grid">
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">允许跨平台优选</span>
-                                        <span class="config-toggle-desc">按歌名+歌手在其它平台搜索替身</span>
+                                        <span class="config-toggle-label">允许跨平台优选 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="按歌名+歌手在其它平台搜索替身">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.source.crossPlatform" />
@@ -1770,18 +1914,18 @@
                                 </div>
                                 <div class="config-toggle-row">
                                     <div class="config-toggle-info">
-                                        <span class="config-toggle-label">同源切换其它自定义源</span>
-                                        <span class="config-toggle-desc">callUserApiGetMusicUrl 内部循环同平台候选脚本</span>
+                                        <span class="config-toggle-label">同源切换其它自定义源 <button type="button" class="help-icon" aria-label="查看帮助说明" onclick="app.toggleHelp(this)" data-help="callUserApiGetMusicUrl 内部循环同平台候选脚本">?</button></span>
                                     </div>
                                     <label class="toggle-switch">
                                         <input type="checkbox" name="subsonic.source.autoSwitchCustom" />
                                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                                     </label>
                                 </div>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- 保存操作栏 -->
+                                                <!-- 保存操作栏 -->
                         <div class="config-actions-bar glass">
                             <div class="config-actions-hint">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1790,18 +1934,9 @@
                                     <line x1="12" y1="16" x2="12" y2="12" />
                                     <line x1="12" y1="8" x2="12.01" y2="8" />
                                 </svg>
-                                <span>配置修改后需要保存方可生效，部分配置需重启服务器</span>
+                                <span>Subsonic 配置修改后需保存方可生效，部分配置需重启服务器</span>
                             </div>
                             <div class="config-actions-btns">
-                                <button type="button" id="reload-config-btn" class="btn-secondary"
-                                    style="white-space: nowrap; flex-shrink: 0;">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                                        style="width:15px;height:15px;">
-                                        <polyline points="23 4 23 10 17 10" />
-                                        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                                    </svg>
-                                    重新加载
-                                </button>
                                 <button type="submit" class="btn-primary" style="white-space: nowrap; flex-shrink: 0;">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                                         style="width:15px;height:15px;">
@@ -1809,15 +1944,14 @@
                                         <polyline points="17 21 17 13 7 13 7 21" />
                                         <polyline points="7 3 7 8 15 8" />
                                     </svg>
-                                    保存配置
+                                    保存 Subsonic 配置
                                 </button>
                             </div>
                         </div>
-
                     </form>
                 </div>
 
-                <!-- WebDAV 同步与云端备份视图 (现代化重构) -->
+<!-- WebDAV 同步与云端备份视图 (现代化重构) -->
                 <div id="view-webdav" class="view">
                     <div class="webdav-container">
                         <!-- 动态任务进度中心 (默认隐藏，进行备份/恢复/同步时动态展示并常驻状态) -->
@@ -1994,7 +2128,7 @@
                                         </svg>
                                     </div>
                                     <h4>打包本地备份</h4>
-                                    <p>即时创建全量 ZIP 并由浏览器直接下载保存至本地</p>
+                                    <p>按 WebDAV 已保存的备份类型打包 ZIP，下载到本地，不上传云端</p>
                                     <div class="card-action-tag tag-emerald">ZIP 下载</div>
                                 </button>
                                 <button id="restore-local-btn" class="action-card glass border-amber">
@@ -2007,7 +2141,7 @@
                                         </svg>
                                     </div>
                                     <h4>上传还原备份</h4>
-                                    <p>选择本地已有的 ZIP 备份包一键还原并自动热重载数据</p>
+                                    <p>按 WebDAV 已保存的类型恢复本地 ZIP；恢复后重启服务完整加载</p>
                                     <div class="card-action-tag tag-amber">离线恢复</div>
                                 </button>
                             </div>
@@ -2268,6 +2402,278 @@
                     </div>
                 </div>
 
+                <!-- OpenList 备份配置视图 -->
+                <div id="view-openlist" class="view">
+                    <div class="webdav-container">
+                        <div class="backup-segmented-tabs glass" style="margin-bottom:1.25rem;">
+                            <button type="button" class="backup-tab-btn active" id="tab-btn-openlist-config" onclick="app.switchOpenlistTab('config')">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                                </svg>
+                                <span>备份配置</span>
+                            </button>
+                            <button type="button" class="backup-tab-btn" id="tab-btn-openlist-records" onclick="app.switchOpenlistTab('records')">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                    <polyline points="10 9 9 9 8 9"></polyline>
+                                </svg>
+                                <span>文件记录</span>
+                            </button>
+                        </div>
+                        <div id="openlist-pane-config" class="backup-tab-pane active">
+                        <form id="openlist-form" class="config-form-openlist">
+                            <div class="config-card glass">
+                                <div class="config-card-header">
+                                    <div class="config-card-icon" style="background: linear-gradient(135deg, #6366f1, #06b6d4);">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+                                    </div>
+                                    <div>
+                                        <h3 class="config-card-title">OpenList 连接</h3>
+                                        <p class="config-card-desc">账号与服务器</p>
+                                    </div>
+                                </div>
+                                <div class="config-card-body">
+                                    <div class="config-toggle-row">
+                                        <div class="config-toggle-info">
+                                            <span class="config-toggle-label">
+                                                <span>启用 OpenList 同步</span>
+                                                <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="开启后按系统设置中的类型备份数据；高级播放缓存可按用户单独启用。">?</span>
+                                            </span>
+                                            <span class="config-toggle-desc">开启或关闭 OpenList 云端数据备份与播放缓存</span>
+                                        </div>
+                                        <label class="toggle-switch">
+                                            <input type="checkbox" name="openlist.enable" id="openlist-enable" />
+                                            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                        </label>
+                                    </div>
+                                    <div id="openlist-options" style="display:none;">
+                                        <div class="config-divider"></div>
+                                        <div class="config-field-row">
+                                            <div class="config-field">
+                                                <label class="config-label">
+                                                    <span>OpenList 服务器地址</span>
+                                                </label>
+                                                <input type="text" name="openlist.endpoint" class="form-input config-input" placeholder="http://127.0.0.1:5244" />
+                                            </div>
+                                            <div class="config-field">
+                                                <label class="config-label">
+                                                    <span>令牌（OpenList API Token）</span>
+                                                    <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="在 OpenList 网页「设置 → 其他」中生成；所有接口均通过令牌认证，不再支持账号密码方式">?</span>
+                                                </label>
+                                                <input type="password" name="openlist.token" class="form-input config-input" placeholder="openlist-xxxx" autocomplete="off" />
+                                            </div>
+                                        </div>
+                                        <div class="config-field-row">
+                                            <div class="config-field">
+                                                <label class="config-label">
+                                                    <span>OpenList 外网地址（可选）</span>
+                                                    <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="客户端直连 OpenList 时使用的公网地址；若 OpenList 部署在内网，此处填其公网反代地址。结尾斜杠可写可不写">?</span>
+                                                </label>
+                                                <input type="text" name="openlist.externalUrl" class="form-input config-input" placeholder="留空则同服务器地址" />
+                                            </div>
+                                            <div class="config-field">
+                                                <label class="config-label">
+                                                    <span>根目录（OpenList 挂载名）</span>
+                                                    <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="OpenList 中的挂载路径，例如天翼云盘为 /tyCloud">?</span>
+                                                </label>
+                                                <input type="text" name="openlist.root" class="form-input config-input" placeholder="/tyCloud" />
+                                            </div>
+                                        </div>
+                                        <div class="config-divider"></div>
+                                        <div class="config-field-row">
+                                            <div class="config-field">
+                                                <label class="config-label">
+                                                    <span>验证轮询间隔（分钟）</span>
+                                                    <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="轮询确认文件已落库后标记为「已验证」">?</span>
+                                                </label>
+                                                <input type="number" name="openlist.verifyInterval" class="form-input config-input" value="5" min="1" />
+                                            </div>
+                                            <div class="config-field">
+                                                <label class="config-label">
+                                                    <span>同步间隔（分钟）</span>
+                                                </label>
+                                                <input type="number" name="openlist.syncInterval" class="form-input config-input" value="60" min="1" />
+                                                <small class="config-hint">按已保存的范围备份数据，并检查高级播放缓存规则。</small>
+                                            </div>
+                                        </div>
+                                        <div class="config-toggle-row">
+                                            <div class="config-toggle-info">
+                                                <span class="config-toggle-label">
+                                                    <span>播放缓存同时上传封面与歌词</span>
+                                                    <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="开启后，下载 / 缓存目录里的图片和歌词也会一并上传">?</span>
+                                                </span>
+                                                <span class="config-toggle-desc">随同音频文件自动备份其本地封面图片与歌词文本</span>
+                                            </div>
+                                            <label class="toggle-switch">
+                                                <input type="checkbox" name="openlist.includeNonAudio" />
+                                                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                                            </label>
+                                        </div>
+                                        <div class="backup-policy-banner">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="backup-banner-icon">
+                                                <circle cx="12" cy="12" r="10"></circle>
+                                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                            </svg>
+                                            <span>数据备份类型请在「系统设置 → 云端备份范围」中选择。常规备份只上传并保留本地；如需恢复请使用下方恢复按钮。</span>
+                                        </div>
+                                        <div class="config-divider"></div>
+                                        <div class="config-field">
+                                            <label class="config-label">
+                                                <span>播放缓存用户（高级，可选）</span>
+                                                <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="仅配置 OpenList 永久播放缓存，和数据备份范围独立。歌曲数据备份不会读取 cache。">?</span>
+                                            </label>
+                                            <div id="tag-group-openlist-users" class="tag-group-container"></div>
+                                            <input type="hidden" name="openlist.userBackupUsers" />
+                                        </div>
+                                        <div id="openlist-user-dirs" style="margin-top:.5rem;"></div>
+                                    </div>
+                                    <div id="openlist-disabled-hint" style="display:none;">
+                                        <div class="config-divider"></div>
+                                        <p style="color:var(--text-secondary);text-align:center;padding:1.5rem 0;">请先开启 OpenList 数据备份与播放缓存以配置详细参数</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="openlist-actions-bar glass">
+                                <div class="actions-group config-core-actions">
+                                    <button type="button" class="btn-primary" onclick="app.saveOpenlistConfig()">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+                                            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+                                            <polyline points="7 3 7 8 15 8"></polyline>
+                                        </svg>
+                                        保存配置
+                                    </button>
+                                    <button type="button" class="btn-secondary" onclick="app.loadOpenlistConfig()">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <path d="M23 4v6h-6"></path>
+                                            <path d="M1 20v-6h6"></path>
+                                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                                        </svg>
+                                        重新加载
+                                    </button>
+                                    <button type="button" class="btn-secondary" onclick="app.testOpenlistConnection()">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                                            <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+                                            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                                            <line x1="12" y1="20" x2="12.01" y2="20"></line>
+                                        </svg>
+                                        测试连接
+                                    </button>
+                                </div>
+                                <div class="actions-divider-v"></div>
+                                <div class="actions-group sync-ops-actions">
+                                    <button type="button" class="btn-secondary btn-sync-highlight" onclick="app.runOpenlistSync()">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="17 8 12 3 7 8"></polyline>
+                                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                                        </svg>
+                                        立即备份 / 同步缓存
+                                    </button>
+                                    <button type="button" class="btn-secondary" onclick="app.restoreOpenlistBackup()">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                            <polyline points="7 10 12 15 17 10"></polyline>
+                                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                                        </svg>
+                                        恢复所选数据类型
+                                    </button>
+                                    <button type="button" class="btn-secondary" onclick="app.switchView('config')">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                            <circle cx="12" cy="12" r="3"></circle>
+                                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                                        </svg>
+                                        设置备份范围
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                        </div><!-- /openlist-pane-config -->
+                        <div id="openlist-pane-records" class="backup-tab-pane">
+                        <div class="config-card glass" style="margin-top:0;">
+                            <div class="config-card-header">
+                                <div class="config-card-icon" style="background: linear-gradient(135deg, #f59e0b, #ef4444);">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"></path><path d="M7 14l4-4 3 3 5-5"></path></svg>
+                                </div>
+                                <div>
+                                    <h3 class="config-card-title">
+                                        <span>同步状态与文件记录</span>
+                                        <span class="help-icon" role="button" tabindex="0" onclick="app.toggleHelp(this)" data-help="查看已备份文件与同步结果（含图片等附件计数）">?</span>
+                                    </h3>
+                                    <p class="config-card-desc">实时查看文件备份进度、验证状态及失败重试</p>
+                                </div>
+                            </div>
+                            <div class="config-card-body">
+                                <div id="openlist-status-cards" class="olb-status-cards"></div>
+                                <div class="olb-toolbar">
+                                    <div class="olb-actions-row">
+                                        <button type="button" class="btn-primary" onclick="app.runOpenlistSync()">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;">
+                                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                                <polyline points="17 8 12 3 7 8"></polyline>
+                                                <line x1="12" y1="3" x2="12" y2="15"></line>
+                                            </svg>
+                                            立即全量同步
+                                        </button>
+                                        <button type="button" id="olb-bulkdel" class="btn-secondary btn-danger-soft" onclick="app.deleteSelectedOpenlist()" disabled>
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;">
+                                                <polyline points="3 6 5 6 21 6"></polyline>
+                                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                                            </svg>
+                                            批量删除
+                                        </button>
+                                        <span id="olb-selcount" class="olb-selcount-badge"></span>
+                                    </div>
+                                    <div class="olb-filters-row">
+                                        <select id="olb-filter-user" class="form-input config-input olb-select" onchange="app.applyOpenlistFilter()"><option value="">全部用户</option></select>
+                                        <select id="olb-filter-folder" class="form-input config-input olb-select" onchange="app.applyOpenlistFilter()">
+                                            <option value="">全部目录</option>
+                                            <option value="music">下载</option>
+                                            <option value="data">数据备份</option>
+                                            <option value="cache">播放缓存</option>
+                                        </select>
+                                        <select id="olb-filter-status" class="form-input config-input olb-select" onchange="app.applyOpenlistFilter()">
+                                            <option value="">全部状态</option>
+                                            <option value="pending">待上传</option>
+                                            <option value="uploading">进行中</option>
+                                            <option value="completed">已完成</option>
+                                            <option value="verified">已验证</option>
+                                            <option value="failed">失败</option>
+                                            <option value="deleted">已删除</option>
+                                        </select>
+                                        <input type="text" id="olb-filter-name" class="form-input config-input olb-input" placeholder="文件名搜索" oninput="app.scheduleOpenlistReload()" />
+                                        <input type="text" id="olb-filter-path" class="form-input config-input olb-input" placeholder="路径包含搜索" oninput="app.scheduleOpenlistReload()" />
+                                        <div class="olb-filter-btns">
+                                            <button type="button" class="btn-primary" onclick="app.loadOpenlistBackups()">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;">
+                                                    <circle cx="11" cy="11" r="8"></circle>
+                                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                                                </svg>
+                                                查询
+                                            </button>
+                                            <button type="button" class="btn-secondary" onclick="app.clearOpenlistFilters()">
+                                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;">
+                                                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                                                    <path d="M3 3v5h5"></path>
+                                                </svg>
+                                                清除
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div id="openlist-backups-list"></div>
+                            </div>
+                        </div>
+                        </div><!-- /openlist-pane-records -->
+                    </div>
+                </div>
+
                 <!-- 关于视图 -->
                 <div id="view-about" class="view">
                     <div class="glass" style="padding: 36px 32px; max-width: 980px; margin: 0 auto; border-radius: 24px;">
@@ -2318,7 +2724,7 @@
             <div class="modal-body">
                 <div class="form-group">
                     <label>新密码</label>
-                    <input type="text" id="edit-password-input" class="form-input" placeholder="请输入新密码">
+                    <input type="password" id="edit-password-input" class="form-input" placeholder="请输入新密码" autocomplete="new-password">
                 </div>
             </div>
             <div class="modal-footer">
@@ -2336,10 +2742,22 @@
             <div class="modal-body">
                 <div class="form-group">
                     <label>用户名</label>
-                    <input type="text" id="rename-user-input" class="form-input" placeholder="请输入用户名">
+                    <input type="text" id="rename-user-input" class="form-input" placeholder="请输入用户名" autocomplete="off">
                 </div>
                 <div class="config-toggle-row"
                     style="margin-top: 15px; padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.1); border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                    <div class="config-toggle-info">
+                        <span class="config-toggle-label" style="font-weight: 500;">禁用此用户</span>
+                        <span class="config-toggle-desc"
+                            style="font-size: 0.75rem; color: var(--text-secondary);">禁用后该用户无法通过Web端和同步服务登录，但数据将保留</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="user-disabled-toggle" />
+                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    </label>
+                </div>
+                <div class="config-toggle-row"
+                    style="margin-top: 0; padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
                     <div class="config-toggle-info">
                         <span class="config-toggle-label" style="font-weight: 500;">启用此用户自定义歌曲目录</span>
                         <span class="config-toggle-desc"

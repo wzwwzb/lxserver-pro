@@ -3,7 +3,7 @@ import fs from 'fs'
 import http from 'http'
 import path from 'path'
 import { compatibleLocalAudio } from './compatibleLocalAudio'
-import { getCustomCover, getCustomMusicDir, getCustomMusicList, syncCustomIndex, getCustomLocalLyrics } from './customMusicManager'
+import { getCustomCover, getCustomMusicDir, getCustomMusicList, syncCustomIndex, getCustomLocalLyrics } from './music/customMusicManager'
 
 export const CUSTOM_DIRECTORY_PLAYLIST_ID = 'custom-directory'
 export const isCustomDirectoryId = (id: string) => id.startsWith('localdir_')

@@ -166,7 +166,7 @@ function playlistView(fetch, timer = setTimeout) {
     }
     const context = { window, document, localStorage: { getItem: () => null },
         fetch, setTimeout: timer, clearTimeout, AbortController, console: { error() {}, log() {}, warn() {} } }
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/music/js/songlist_manager.js'), 'utf8'), context)
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/music/js/library/songlist_manager.js'), 'utf8'), context)
     window.SongListManager.openDetail('fixture', 'kg')
     elements.window = window
     return elements
