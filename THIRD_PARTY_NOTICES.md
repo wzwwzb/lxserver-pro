@@ -7,11 +7,15 @@
 
 - 本仓库是 [XCQ0607/lxserver](https://github.com/XCQ0607/lxserver) 的非官方 Fork。
 - 上游说明其项目修改自 [lyswhut/lx-music-sync-server](https://github.com/lyswhut/lx-music-sync-server)，Web 播放器逻辑参考 [lyswhut/lx-music-desktop](https://github.com/lyswhut/lx-music-desktop)。感谢相关作者与贡献者。
-- 仓库保留了根目录的 `LICENSE`、`public/LICENSE` 和 `public/music/LICENSE`，以及 README 中的上游补充说明。各文件既有的版权署名不因本 Fork 的修改而改变。
+- 仓库保留了根目录的 `LICENSE`、`public/LICENSE` 和 `public/music/LICENSE`；原 README 中的上游补充说明见[原文留存](md/UPSTREAM_NOTICES.md)。各文件既有的版权署名不因本 Fork 的修改而改变。
 
 ## Font Awesome Free
 
 `public/music/assets/fontawesome/` 包含 Font Awesome Free 6.4.0。其 CSS 文件头注明：图标采用 CC BY 4.0，字体采用 SIL OFL 1.1，代码采用 MIT License。具体范围与条件参见 [Font Awesome Free License](https://fontawesome.com/license/free)。
+
+## VueFinder 与前端依赖
+
+文件管理器包含 VueFinder，许可证及版权声明见 [VueFinder-LICENSE.txt](public/filemanager/VueFinder-LICENSE.txt)；打包后的其他前端组件声明见 [app.js.LEGAL.txt](public/filemanager/app.js.LEGAL.txt)。
 
 ## 仍需核对的资源
 

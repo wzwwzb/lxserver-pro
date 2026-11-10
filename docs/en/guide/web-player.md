@@ -1,3 +1,5 @@
+<!-- Modified in wzwwzb/lxserver-pro from XCQ0607/lxserver; see README.md. -->
+
 # Web player and local music
 
 The player defaults to `/`, configurable with `PLAYER_PATH`. Player access authentication opens the player; personal login selects playlists, settings and directory permissions. A valid browser session normally avoids repeated access-password prompts.
@@ -93,7 +95,7 @@ Supporting browsers can install the player to the home screen. PWA installation 
 
 ## Recommendations and dislike rules
 
-Favorite artists/albums and dislike rules are stored separately. Subsonic can hide matching tracks; rating-to-dislike and dislike-to-rating links have separate switches. With linking disabled, a low rating does not itself imply hiding/removal. Duet matching, cross-platform name matching and recommendation filtering also have independent settings.
+Favorite artists/albums and dislike rules are stored separately. Subsonic can hide matching tracks; see the [API implementation status](../../subsonic-status.md) for coverage. Rating-to-dislike and dislike-to-rating links have separate switches. With linking disabled, a low rating does not itself imply hiding/removal. Duet matching, cross-platform name matching and recommendation filtering also have independent settings.
 
 ## Server tasks versus browser tasks
 

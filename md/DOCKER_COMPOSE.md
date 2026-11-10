@@ -1,7 +1,7 @@
 # 使用 Docker Compose 部署当前仓库
 
-仓库根目录的 `docker-compose.yml` 使用 `build: .` 构建当前源码。README 中的
-`xcq0607/lxserver` 镜像来自上游，不能保证包含当前仓库的修改。此项目不需要额外部署
+仓库根目录的 `docker-compose.yml` 使用 `build: .` 构建当前源码。上游发布的
+`xcq0607/lxserver` 镜像不包含本 Fork 的改动。此项目不需要额外部署
 MySQL、Redis 或其他数据库，也不需要在宿主机安装 Node.js。
 
 ## 部署前的配置
@@ -122,8 +122,9 @@ docker compose up -d
 在加载环境变量之后用该文件覆盖用户列表。因此已有用户的改密、增删请通过后台
 完成，单改 `.env` 中的 `LX_USER_user1` 不会更新已有用户。
 
-WebDAV 默认关闭，首次部署可保持关闭。启用后，启动过程会尝试恢复远端配置和
-用户文件，可能改变本地设置，需确认远端备份属于本实例。
+WebDAV 默认关闭，启动时自动恢复也默认关闭。显式开启启动恢复前，请确认远端备份
+属于本实例，并先备份本地数据；恢复可能覆盖同名文件。WebDAV 与 OpenList 的备份范围、
+恢复步骤及默认行为见[备份与恢复指南](../docs/guide/backup-recovery.md)。
 
 ### 接入宿主机已有音乐库
 
