@@ -1,6 +1,16 @@
-# 百万红心热门歌曲：Subsonic 扩展接口
+# 单曲收藏推荐：Subsonic 扩展接口
 
 `GET /rest/getPopularFavoriteSongs.view?size=30` 返回最多 30 首歌曲，JSON 位于 Subsonic 响应中的 `popularFavoriteSongs`。这不是标准 Subsonic 方法，需要客户端专门接入。
+
+## 分平台每日推荐
+
+传 `source=netease`、`source=qq` 或 `source=kugou` 启用每日推荐，可在 GET 查询参数或 POST 表单字段中传入。响应增加 `recommendationDay`（北京时间 `YYYY-MM-DD`）和 `minimumFavoriteCount: 10000000`。
+
+- 网易云：网络热歌榜和热歌榜，核对单曲红心人数。QQ 音乐：热歌榜和 K 歌金曲榜，按歌曲 MID 查单曲收藏人数。QQ 音乐若只给可核验的公开下限，例如 `4100w+`，返回 `favoriteCount: 41000000` 和 `favoriteCountIsLowerBound: true`。酷狗：TOP500 和 80 后热歌榜，使用专辑音频 ID 匹配单曲收藏数，仍使用现有的 `kg_` 播放 ID。
+- 各平台单独缓存并合并重复歌曲。北京时间零点后首次打开时更新榜单与收藏数据，从达标池轮换抽取约一半，最多 30 首。相同候选池有至少两首时，连续两天的歌曲集合会变化。
+- 数据齐全时当天使用同一批，部分数据失败时可提前重试。全部失败时可返回标记为 `stale: true` 的近期结果，保留原推荐日期。达标歌曲很少时按实际数量展示。
+
+下文中的百万门槛和六小时缓存适用于未传 `source` 的兼容请求。
 
 ## 鉴权和请求
 

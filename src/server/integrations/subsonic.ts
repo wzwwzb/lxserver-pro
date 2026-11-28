@@ -15,7 +15,7 @@ import {
     serveCustomDirectoryMusic, type CustomDirectoryMusic,
 } from '../subsonicCustomMusic'
 import { LISTEN_ROOM_MAX_BODY_BYTES, LISTEN_ROOM_METHODS, ListenRoomError, listenRoomStore } from '../listenRooms'
-import { popularFavoriteSongs } from '../popularFavoriteSongs'
+import { dailyPopularFavoriteSongs, popularFavoriteSongs } from '../popularFavoriteSongs'
 import {
     getSingerPic, getSingerDetail, getSingerMid, nameSimilarity,
     resolveSingerSources, getOrderedSingerSources, normalizeName as normalizeSingerName,
@@ -1225,14 +1225,20 @@ class SubsonicHandler {
             if (!/^\d+$/.test(sizeValue) || Number(sizeValue) < 1 || Number(sizeValue) > 30) {
                 return this.sendError(res, 10, 'size must be an integer between 1 and 30', format)
             }
+            const source = params.get('source')
+            if (source !== null && source !== 'netease' && source !== 'qq' && source !== 'kugou') {
+                return this.sendError(res, 10, 'source must be netease, qq or kugou', format)
+            }
             try {
-                const result = await popularFavoriteSongs.get()
+                const service = source === null ? popularFavoriteSongs : dailyPopularFavoriteSongs[source]
+                const result = await service.get()
                 return this.sendResponse(res, { popularFavoriteSongs: {
                     ...result,
                     song: result.song.slice(0, Number(sizeValue)).map(item => ({
                         ...this.musicToSongFlat(item.music, 'popular-favorite', undefined, username),
                         favoriteCount: item.favoriteCount,
-                        favoriteSource: 'netease',
+                        favoriteSource: result.source,
+                        ...(item.favoriteCountIsLowerBound ? { favoriteCountIsLowerBound: true } : {}),
                         favoriteUpdatedAtMs: item.favoriteUpdatedAtMs,
                     })),
                 } }, format)

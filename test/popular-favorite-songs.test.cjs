@@ -8,12 +8,13 @@ const { spawn } = require('node:child_process')
 const { once } = require('node:events')
 const { test } = require('node:test')
 const { PopularFavoriteSongsService } = require('../server/server/popularFavoriteSongs')
+const { loadProviderFavorites } = require('../server/server/popularFavoriteProviders')
 
 const item = id => ({ id, name: `Song ${id}`, ar: [{ name: 'Artist' }],
     al: { id: 5, name: 'Album', picUrl: 'https://example.test/cover.jpg' }, dt: 200000, l: { size: 1000 } })
 
-function fixture(values = { 1: 999999, 2: 1000000, 3: 2500000 }) {
-    let now = 1700000000000
+function fixture(values = { 1: 999999, 2: 1000000, 3: 2500000 }, source, initial = 1700000000000) {
+    let now = initial
     let calls = []
     let mode = 'ok'
     const getter = async url => {
@@ -34,9 +35,72 @@ function fixture(values = { 1: 999999, 2: 1000000, 3: 2500000 }) {
         }
         throw new Error('unexpected URL')
     }
-    return { service: new PopularFavoriteSongsService(getter, () => now, async ms => { now += ms }),
+    return { service: new PopularFavoriteSongsService(getter, () => now, async ms => { now += ms }, source),
         calls, advance: ms => { now += ms }, fail: () => { mode = 'failed' } }
 }
+
+test('daily editions keep their selection within a Shanghai date and rotate on midnight', async () => {
+    const f = fixture({ 1: 9999999, 2: 10000000, 3: 11000000, 4: 12000000, 5: 30000000 },
+        'netease', Date.parse('2026-11-21T15:58:00Z'))
+    const first = await f.service.get()
+    assert.equal(first.recommendationDay, '2026-11-21')
+    assert.equal(first.minimumFavoriteCount, 10000000)
+    assert.equal(first.song.length, 2)
+    const calls = f.calls.length
+    const sameDay = await f.service.get()
+    assert.equal(sameDay, first)
+    assert.equal(f.calls.length, calls)
+    f.advance(120000)
+    const next = await f.service.get()
+    assert.equal(next.recommendationDay, '2026-11-22')
+    assert.equal(next.song.length, 2)
+    const all = [...first.song, ...next.song]
+    assert.ok(all.every(item => item.favoriteCount >= 10000000))
+    assert.deepEqual(new Set(all.map(item => item.music.id)), new Set(['wy_2', 'wy_3', 'wy_4', 'wy_5']))
+})
+
+test('QQ accepts a verified displayed lower bound and rejects an unproven count', async () => {
+    const mids = ['001test0000001', '001test0000002', '001test0000003']
+    const getter = async value => {
+        const req = JSON.parse(new URL(value).searchParams.get('data'))
+        if (req.toplist) return { code: 0, toplist: { code: 0, data: {
+            data: { updateTime: '2026-11-21', totalNum: 3 },
+            songInfoList: mids.map((mid, id) => ({ mid, id, title: mid, singer: [], album: { name: 'Album' }, file: {} })),
+        } } }
+        assert.deepEqual(req.result.param.v_songMid, mids)
+        return { code: 0, result: { code: 0, data: {
+            m_numbers: { [mids[0]]: 1000001, [mids[1]]: 1000001, [mids[2]]: 9999999 },
+            m_show: { [mids[0]]: '4100w+', [mids[1]]: '1000w', [mids[2]]: '999万+' },
+        } } }
+    }
+    const result = await loadProviderFavorites('qq', getter, Date.now, 10000000)
+    assert.deepEqual(result.song.map(row => [row.music.id, row.favoriteCount, row.favoriteCountIsLowerBound]),
+        [[`tx_${mids[0]}`, 41000000, true]])
+    assert.equal(result.partial, true)
+})
+
+test('Kugou joins exact counts by album audio ID and returns stream IDs', async () => {
+    const getter = async value => {
+        const req = new URL(value)
+        if (req.hostname === 'm.kugou.com') return {
+            info: { rank_id_publish_date: '2026-11-21 08:30:01' },
+            songs: { total: 2, list: [1001, 1002].map((album_audio_id, i) => ({
+                album_audio_id, audio_id: 202 + i, songname: 'Song', hash: 'hash', authors: [],
+                duration: 205, filesize: 0, '320filesize': 0, sqfilesize: 0, filesize_high: 0,
+            })) },
+        }
+        assert.equal(req.searchParams.get('mixsongids'), '1001,1002')
+        assert.match(req.searchParams.get('signature'), /^[a-f\d]{32}$/)
+        return { status: 1, errcode: 0, data: { list: [
+            { mixsongid: 1001, count: 10000000 },
+            { mixsongid: 1002, count: 9999999 },
+            { mixsongid: 202, count: 70000000 },
+        ] } }
+    }
+    const result = await loadProviderFavorites('kugou', getter, Date.now, 10000000)
+    assert.deepEqual(result.song.map(row => [row.music.id, row.favoriteCount]), [['kg_202', 10000000]])
+    assert.equal(result.partial, false)
+})
 
 test('popular songs use actual per-song heart counts, preserve rank and strictly enforce threshold', async () => {
     const f = fixture({ 1: 999999, 2: 1000000, 3: 2500000, 4: null, 5: '3000000' })
@@ -124,7 +188,7 @@ global.fetch = async (value, options) => {
   else if (u.pathname === '/api/v3/song/detail') d = {code:200,
     songs:[11,22].map(id => ({id,name:'Song '+id,ar:[{name:'Artist'}],al:{id:5,name:'Album'},dt:200000,l:{size:1000}})),
     privileges:[{id:11},{id:22}]};
-  else if (u.pathname === '/api/song/red/count') d = {code:200,data:{count:u.searchParams.get('songId') === '11' ? 999999 : 1234567}};
+  else if (u.pathname === '/api/song/red/count') d = {code:200,data:{count:u.searchParams.get('songId') === '11' ? 999999 : 12345678}};
   else throw Error('unexpected fixture path');
   return new Response(JSON.stringify(d), {status:200,headers:{'content-type':'application/json'}});
 };`)
@@ -166,12 +230,17 @@ global.fetch = async (value, options) => {
     assert.equal(response.headers.get('cache-control'), 'no-store')
     assert.equal(body.popularFavoriteSongs.song.length, 1)
     assert.equal(body.popularFavoriteSongs.song[0].id, 'wy_22')
-    assert.equal(body.popularFavoriteSongs.song[0].favoriteCount, 1234567)
+    assert.equal(body.popularFavoriteSongs.song[0].favoriteCount, 12345678)
     response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(auth) })
     body = (await response.json())['subsonic-response']
     assert.equal(body.status, 'ok')
     assert.equal(body.popularFavoriteSongs.song[0].favoriteSource, 'netease')
-    for (const suffix of ['?size=31', '?size=1x', `?u=alice&t=${token}&s=${salt}`]) {
+    response = await fetch(`${url}?source=netease`, { headers })
+    body = (await response.json())['subsonic-response']
+    assert.equal(body.status, 'ok')
+    assert.equal(body.popularFavoriteSongs.minimumFavoriteCount, 10000000)
+    assert.match(body.popularFavoriteSongs.recommendationDay, /^\d{4}-\d{2}-\d{2}$/)
+    for (const suffix of ['?size=31', '?size=1x', '?source=other', `?u=alice&t=${token}&s=${salt}`]) {
         const result = (await (await fetch(url + suffix, { headers })).json())['subsonic-response']
         assert.equal(result.status, 'failed')
     }

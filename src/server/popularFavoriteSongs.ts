@@ -1,4 +1,5 @@
 import musicDetail from '@/modules/utils/musicSdk/wy/musicDetail.js'
+import { loadProviderFavorites, type FavoriteSong, type JsonGetter, type RecommendationSource } from './popularFavoriteProviders'
 
 // Both endpoints are public and require neither a user's music-source credentials
 // nor a NetEase account. The red-count endpoint returns people who hearted a song.
@@ -15,24 +16,29 @@ const FAILURE_BACKOFF_MS = 60 * 1000
 const REQUEST_INTERVAL_MS = 350
 const REFRESH_BUDGET_MS = 25_000
 const REQUEST_TIMEOUT_MS = 4000
+const DAILY_THRESHOLD = 10_000_000
+const DAILY_CHART_SIZE = 45
+const DAILY_REFRESH_BUDGET_MS = 65_000
+const DAY_MS = 24 * 60 * 60 * 1000
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000
 
-type JsonGetter = (url: string) => Promise<any>
-type FavoriteSong = { music: any; favoriteCount: number; favoriteUpdatedAtMs: number }
 export type PopularFavoriteSnapshot = {
-    source: 'netease'; chartId: string; chartName: string; chartUpdatedAtMs: number | null
+    source: RecommendationSource; chartId: string; chartName: string; chartUpdatedAtMs: number | null
     updatedAtMs: number; cacheTtlMs: number; stale: boolean; partial: boolean
     scannedCount: number; candidateCount: number; chartSongCount: number; song: FavoriteSong[]
+    recommendationDay?: string; minimumFavoriteCount?: number
 }
 
 class UpstreamError extends Error {
     constructor(readonly rateLimited = false) { super('Popular songs upstream unavailable') }
 }
 
-async function getNetEaseJson(url: string): Promise<any> {
+async function fetchUpstreamJson(url: string, init?: RequestInit): Promise<any> {
     let response: Response
     try {
+        const origin = new URL(url).origin
         response = await fetch(url, {
-            headers: { 'User-Agent': 'Mozilla/5.0', Referer: `${ORIGIN}/`, Origin: ORIGIN },
+            headers: { 'User-Agent': 'Mozilla/5.0', Referer: `${origin}/`, Origin: origin, ...init?.headers },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         })
         if (!response.ok) throw new UpstreamError(response.status === 429 || response.status === 403)
@@ -43,6 +49,32 @@ async function getNetEaseJson(url: string): Promise<any> {
     }
 }
 
+function shanghaiDay(time: number): number {
+    return Math.floor((time + SHANGHAI_OFFSET_MS) / DAY_MS)
+}
+
+function dailyEdition(snapshot: PopularFavoriteSnapshot): PopularFavoriteSnapshot {
+    const day = shanghaiDay(snapshot.updatedAtMs)
+    const nextMidnight = (day + 1) * DAY_MS - SHANGHAI_OFFSET_MS
+    const unique = new Map<string, FavoriteSong>()
+    for (const item of snapshot.song) {
+        const previous = unique.get(item.music.id)
+        if (!previous || previous.favoriteCount < item.favoriteCount) unique.set(item.music.id, item)
+    }
+    const pool = [...unique.values()].sort((a, b) => a.music.id.localeCompare(b.music.id, 'en'))
+    // Keep an unshown portion when possible, so consecutive dates have
+    // different songs even when the upstream charts do not change.
+    const size = Math.min(MAX_RESULTS, Math.ceil(pool.length / 2))
+    const start = size ? (day * size) % pool.length : 0
+    const song = Array.from({ length: size }, (_, index) => pool[(start + index) % pool.length])
+    const remaining = nextMidnight - snapshot.updatedAtMs
+    return {
+        ...snapshot, song, minimumFavoriteCount: DAILY_THRESHOLD,
+        recommendationDay: new Date(day * DAY_MS).toISOString().slice(0, 10),
+        cacheTtlMs: snapshot.partial ? Math.min(remaining, PARTIAL_CACHE_MS) : remaining,
+    }
+}
+
 /** Shared cache and single in-flight refresh limit load across users and devices. */
 export class PopularFavoriteSongsService {
     private cache: PopularFavoriteSnapshot | null = null
@@ -50,9 +82,10 @@ export class PopularFavoriteSongsService {
     private retryAfterMs = 0
 
     constructor(
-        private readonly getJson: JsonGetter = getNetEaseJson,
+        private readonly getJson: JsonGetter = fetchUpstreamJson,
         private readonly now: () => number = Date.now,
         private readonly delay: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
+        private readonly dailySource?: RecommendationSource,
     ) { }
 
     async get(): Promise<PopularFavoriteSnapshot> {
@@ -64,9 +97,9 @@ export class PopularFavoriteSongsService {
             throw new UpstreamError()
         }
         this.inFlight = this.refresh().then(snapshot => {
-            this.cache = snapshot
+            this.cache = this.dailySource ? dailyEdition(snapshot) : snapshot
             this.retryAfterMs = 0
-            return snapshot
+            return this.cache
         }).catch(error => {
             this.retryAfterMs = this.now() + FAILURE_BACKOFF_MS
             if (this.cache && this.now() - this.cache.updatedAtMs < MAX_STALE_MS) return { ...this.cache, stale: true }
@@ -76,17 +109,36 @@ export class PopularFavoriteSongsService {
     }
 
     private async refresh(): Promise<PopularFavoriteSnapshot> {
-        const startedAt = this.now()
-        const chartUrl = new URL('/api/v6/playlist/detail', ORIGIN)
-        chartUrl.search = new URLSearchParams({ id: CHART_ID, n: String(MAX_CANDIDATES), s: '0' }).toString()
-        const chartResult = await this.getJson(chartUrl.toString())
-        const chart = chartResult?.playlist
-        if (chartResult?.code !== 200 || !Array.isArray(chart?.trackIds)) throw new UpstreamError()
+        if (this.dailySource && this.dailySource !== 'netease') {
+            const data = await loadProviderFavorites(this.dailySource, this.getJson, this.now, DAILY_THRESHOLD)
+            return {
+                ...data, source: this.dailySource, updatedAtMs: this.now(),
+                cacheTtlMs: 0, stale: false,
+            }
+        }
+        return this.refreshNetEase()
+    }
 
+    private async loadNetEaseChart(id: string, name: string, limit: number) {
+        const url = new URL('/api/v6/playlist/detail', ORIGIN)
+        url.search = new URLSearchParams({ id, n: String(limit), s: '0' }).toString()
+        const result = await this.getJson(url.toString())
+        const chart = result?.playlist
+        if (result?.code !== 200 || !Array.isArray(chart?.trackIds)) throw new UpstreamError()
         const ids = Array.from(new Set<number>(chart.trackIds
             .map((item: any) => item?.id)
             .filter((id: any) => Number.isSafeInteger(id) && id > 0)))
-        const candidates = ids.slice(0, MAX_CANDIDATES)
+        return { id, name, ids, updateTime: Number.isSafeInteger(chart.updateTime) && chart.updateTime > 0 ? chart.updateTime : 0 }
+    }
+
+    private async refreshNetEase(): Promise<PopularFavoriteSnapshot> {
+        const startedAt = this.now()
+        const perChart = this.dailySource ? DAILY_CHART_SIZE : MAX_CANDIDATES
+        const pending = [this.loadNetEaseChart(CHART_ID, CHART_NAME, perChart)]
+        if (this.dailySource) pending.push(this.loadNetEaseChart('3778678', '热歌榜', perChart))
+        const reports = await Promise.allSettled(pending)
+        const charts = reports.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+        const candidates = [...new Set(charts.flatMap(chart => chart.ids.slice(0, perChart)))]
         if (!candidates.length) throw new UpstreamError()
         const detailUrl = new URL('/api/v3/song/detail', ORIGIN)
         detailUrl.search = new URLSearchParams({
@@ -101,15 +153,17 @@ export class PopularFavoriteSongsService {
         let scannedCount = 0
         let successfulCount = 0
         let consecutiveFailures = 0
-        let partial = false
+        let partial = charts.length < pending.length
+        const budget = this.dailySource ? DAILY_REFRESH_BUDGET_MS : REFRESH_BUDGET_MS
+        const minimum = this.dailySource ? DAILY_THRESHOLD : THRESHOLD
         for (const id of candidates) {
-            if (song.length >= MAX_RESULTS) break
-            if (this.now() - startedAt >= REFRESH_BUDGET_MS) { partial = true; break }
+            if (!this.dailySource && song.length >= MAX_RESULTS) break
+            if (this.now() - startedAt >= budget) { partial = true; break }
             const item = songsById.get(id)
             const privilege = privilegesById.get(id)
             if (!item || !privilege) { partial = true; continue }
             if (scannedCount) await this.delay(REQUEST_INTERVAL_MS)
-            if (this.now() - startedAt >= REFRESH_BUDGET_MS) { partial = true; break }
+            if (this.now() - startedAt >= budget) { partial = true; break }
             scannedCount++
             try {
                 const countUrl = new URL('/api/song/red/count', ORIGIN)
@@ -119,7 +173,7 @@ export class PopularFavoriteSongsService {
                 if (result?.code !== 200 || !Number.isSafeInteger(count) || count < 0) throw new UpstreamError(result?.code === 429 || result?.code === 403)
                 successfulCount++
                 consecutiveFailures = 0
-                if (count < THRESHOLD) continue
+                if (count < minimum) continue
                 const music = (musicDetail as any).filterList({ songs: [item], privileges: [privilege] })[0]
                 if (!music) { partial = true; continue }
                 music.id = `wy_${id}`
@@ -132,13 +186,20 @@ export class PopularFavoriteSongsService {
         }
         if (!successfulCount) throw new UpstreamError()
         return {
-            source: 'netease', chartId: CHART_ID, chartName: CHART_NAME,
-            chartUpdatedAtMs: Number.isSafeInteger(chart.updateTime) && chart.updateTime > 0 ? chart.updateTime : null,
+            source: 'netease',
+            chartId: charts.map(chart => chart.id).join(','),
+            chartName: charts.map(chart => chart.name).join(' · '),
+            chartUpdatedAtMs: Math.max(...charts.map(chart => chart.updateTime)) || null,
             updatedAtMs: this.now(), cacheTtlMs: partial ? PARTIAL_CACHE_MS : CACHE_MS,
             stale: false, partial, scannedCount, candidateCount: candidates.length,
-            chartSongCount: ids.length, song,
+            chartSongCount: new Set(charts.flatMap(chart => chart.ids)).size, song,
         }
     }
 }
 
 export const popularFavoriteSongs = new PopularFavoriteSongsService()
+export const dailyPopularFavoriteSongs: Record<RecommendationSource, PopularFavoriteSongsService> = {
+    netease: new PopularFavoriteSongsService(undefined, undefined, undefined, 'netease'),
+    qq: new PopularFavoriteSongsService(undefined, undefined, undefined, 'qq'),
+    kugou: new PopularFavoriteSongsService(undefined, undefined, undefined, 'kugou'),
+}
